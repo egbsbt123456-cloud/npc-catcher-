@@ -2,7 +2,7 @@
 
 const NPCG = Object.freeze({
     name: 'NPC生成器',
-    version: '2.1.0',
+    version: '2.1.1',
     settingsKey: 'npc_catcher',
     buttonId: 'npcg-main-button',
     windowPrefix: 'npcg-window-',
@@ -352,19 +352,102 @@ function registerChatChangeHandler() {
 }
 
 function closeAllWindows() {
-    $(`[id^="${NPCG.windowPrefix}"]`).remove();
+    const windows = $(`[id^="${NPCG.windowPrefix}"]`);
+
+    windows.each((_, element) => {
+        const cleanup = $(element).data('npcgViewportCleanup');
+        if (typeof cleanup === 'function') {
+            cleanup();
+        }
+    });
+
+    windows.remove();
+    updateModalOpenState();
+}
+
+/**
+ * 手机浏览器的地址栏、底部导航栏和软键盘会改变“可视视口”，
+ * 但普通 100vh / inset: 0 有时仍按布局视口计算，导致弹窗被推到屏幕外。
+ * 此函数把遮罩层实时绑定到 visualViewport 的真实位置和尺寸。
+ */
+function bindOverlayToVisualViewport(overlayElement) {
+    if (!(overlayElement instanceof HTMLElement)) {
+        return () => {};
+    }
+
+    let frameId = 0;
+
+    const sync = () => {
+        window.cancelAnimationFrame(frameId);
+        frameId = window.requestAnimationFrame(() => {
+            const viewport = window.visualViewport;
+            const left = viewport?.offsetLeft ?? 0;
+            const top = viewport?.offsetTop ?? 0;
+            const width = viewport?.width
+                ?? document.documentElement.clientWidth
+                ?? window.innerWidth;
+            const height = viewport?.height
+                ?? document.documentElement.clientHeight
+                ?? window.innerHeight;
+
+            overlayElement.style.setProperty('left', `${left}px`, 'important');
+            overlayElement.style.setProperty('top', `${top}px`, 'important');
+            overlayElement.style.setProperty('right', 'auto', 'important');
+            overlayElement.style.setProperty('bottom', 'auto', 'important');
+            overlayElement.style.setProperty('width', `${Math.max(1, width)}px`, 'important');
+            overlayElement.style.setProperty('height', `${Math.max(1, height)}px`, 'important');
+            overlayElement.style.setProperty('--npcg-visual-height', `${Math.max(1, height)}px`);
+            overlayElement.style.setProperty('--npcg-visual-width', `${Math.max(1, width)}px`);
+        });
+    };
+
+    const viewport = window.visualViewport;
+
+    window.addEventListener('resize', sync, { passive: true });
+    window.addEventListener('orientationchange', sync, { passive: true });
+    viewport?.addEventListener('resize', sync, { passive: true });
+    viewport?.addEventListener('scroll', sync, { passive: true });
+
+    sync();
+
+    return () => {
+        window.cancelAnimationFrame(frameId);
+        window.removeEventListener('resize', sync);
+        window.removeEventListener('orientationchange', sync);
+        viewport?.removeEventListener('resize', sync);
+        viewport?.removeEventListener('scroll', sync);
+    };
+}
+
+function updateModalOpenState() {
+    const hasOpenWindow = Boolean(
+        document.querySelector(`.npcg-overlay[id^="${NPCG.windowPrefix}"]`),
+    );
+
+    document.documentElement.classList.toggle('npcg-modal-open', hasOpenWindow);
 }
 
 function createModal({ id, title, wide = false, closeOnBackdrop = false }) {
-    $(`#${id}`).remove();
+    const previous = $(`#${id}`);
+    const previousCleanup = previous.data('npcgViewportCleanup');
+
+    if (typeof previousCleanup === 'function') {
+        previousCleanup();
+    }
+
+    previous.remove();
 
     const overlay = $('<div>', {
         id,
         class: 'npcg-overlay',
+        role: 'presentation',
     });
 
     const modal = $('<div>', {
         class: `npcg-modal${wide ? ' npcg-wide' : ''}`,
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-label': title,
     });
 
     const header = $('<div>', { class: 'npcg-header' });
@@ -374,6 +457,7 @@ function createModal({ id, title, wide = false, closeOnBackdrop = false }) {
         type: 'button',
         text: '×',
         title: '关闭',
+        'aria-label': '关闭窗口',
     });
 
     const body = $('<div>', { class: 'npcg-body' });
@@ -384,7 +468,22 @@ function createModal({ id, title, wide = false, closeOnBackdrop = false }) {
     overlay.append(modal);
     $('body').append(overlay);
 
-    const close = () => overlay.remove();
+    const cleanupViewport = bindOverlayToVisualViewport(overlay[0]);
+    overlay.data('npcgViewportCleanup', cleanupViewport);
+    updateModalOpenState();
+
+    let closed = false;
+    const close = () => {
+        if (closed) {
+            return;
+        }
+
+        closed = true;
+        cleanupViewport();
+        overlay.remove();
+        updateModalOpenState();
+    };
+
     closeButton.on('click', close);
 
     if (closeOnBackdrop) {

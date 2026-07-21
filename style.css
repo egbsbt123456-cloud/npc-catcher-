@@ -965,3 +965,193 @@ html[data-npcg-theme='glass'] {
         font-size: 0.72rem;
     }
 }
+
+/* =========================================================
+ * v2.1.1：手机端功能窗口可视区域与底部抽屉修复
+ * - 遮罩层尺寸由 index.js 使用 visualViewport 实时同步
+ * - 手机端窗口固定在当前可视区域底部
+ * - 软键盘、浏览器地址栏和横竖屏变化时不会被推到屏幕外
+ * ========================================================= */
+
+html.npcg-modal-open {
+    overscroll-behavior: none;
+}
+
+.npcg-overlay {
+    z-index: 2147483000 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    overscroll-behavior: contain;
+    pointer-events: auto !important;
+}
+
+.npcg-modal {
+    min-width: 0;
+    min-height: 0;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+    .npcg-overlay {
+        /* left/top/width/height 由 visualViewport 写入行内样式 */
+        inset: auto !important;
+        display: flex !important;
+        align-items: flex-end !important;
+        justify-content: center !important;
+        padding:
+            max(6px, env(safe-area-inset-top, 0px))
+            6px
+            max(6px, env(safe-area-inset-bottom, 0px)) !important;
+        background: var(--npcg-overlay) !important;
+        touch-action: none;
+    }
+
+    .npcg-modal,
+    .npcg-modal.npcg-wide,
+    .npcg-main-modal,
+    .npcg-settings-modal {
+        position: relative !important;
+        inset: auto !important;
+        top: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        left: auto !important;
+        width: 100% !important;
+        max-width: none !important;
+        height: auto !important;
+        max-height: 100% !important;
+        margin: 0 !important;
+        transform: none !important;
+        border-radius: 20px 20px 8px 8px !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+        box-sizing: border-box !important;
+        animation: npcg-mobile-sheet-in 0.22s cubic-bezier(0.2, 0.86, 0.34, 1) !important;
+    }
+
+    .npcg-modal::before {
+        content: '';
+        position: absolute;
+        z-index: 2;
+        top: 7px;
+        left: 50%;
+        width: 42px;
+        height: 4px;
+        border-radius: 999px;
+        background: var(--npcg-muted);
+        opacity: 0.5;
+        transform: translateX(-50%);
+        pointer-events: none;
+    }
+
+    .npcg-header {
+        flex: 0 0 auto !important;
+        padding: 20px 14px 11px !important;
+    }
+
+    .npcg-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .npcg-body {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        padding: 13px !important;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .npcg-footer {
+        flex: 0 0 auto !important;
+        position: relative !important;
+        bottom: auto !important;
+        padding:
+            10px
+            12px
+            max(10px, env(safe-area-inset-bottom, 0px)) !important;
+        background: var(--npcg-bg) !important;
+        box-shadow: 0 -8px 22px rgba(0, 0, 0, 0.18);
+    }
+
+    .npcg-close-icon,
+    .npcg-button,
+    .npcg-menu-card,
+    .npcg-message-row,
+    .npcg-segment,
+    .npcg-input,
+    .npcg-textarea,
+    .npcg-select {
+        touch-action: manipulation;
+    }
+
+    .npcg-main-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    .npcg-menu-card {
+        min-height: 82px;
+        padding: 12px;
+    }
+
+    .npcg-hero {
+        gap: 10px;
+        margin-bottom: 10px;
+        padding: 12px;
+    }
+
+    .npcg-status-bar {
+        margin-bottom: 10px;
+    }
+
+    .npcg-message-list {
+        max-height: none;
+    }
+
+    .npcg-settings-modal .npcg-body {
+        min-height: 0 !important;
+    }
+}
+
+@media (max-width: 420px) {
+    .npcg-overlay {
+        padding-left: 3px !important;
+        padding-right: 3px !important;
+        padding-bottom: max(3px, env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    .npcg-modal,
+    .npcg-modal.npcg-wide,
+    .npcg-main-modal,
+    .npcg-settings-modal {
+        border-radius: 17px 17px 5px 5px !important;
+    }
+
+    .npcg-footer {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .npcg-footer .npcg-button {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+@keyframes npcg-mobile-sheet-in {
+    from {
+        opacity: 0;
+        transform: translateY(28px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}

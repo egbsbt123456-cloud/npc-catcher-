@@ -4,8 +4,8 @@
   "js": "index.js",
   "css": "style.css",
   "author": "egbsbt123456-cloud",
-  "version": "2.1.0",
-  "homePage": "https://github.com/egbsbt123456-cloud/SillyTavern-NPC-Catcher",
+  "version": "2.1.1",
+  "homePage": "https://github.com/egbsbt123456-cloud/npc-catcher-",
   "auto_update": true,
   "minimum_client_version": "1.18.0"
 }
