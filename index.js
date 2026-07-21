@@ -2,7 +2,7 @@
 
 const NPCG = Object.freeze({
     name: 'NPC生成器',
-    version: '2.1.1',
+    version: '2.2.0-alpha1',
     settingsKey: 'npc_catcher',
     buttonId: 'npcg-main-button',
     windowPrefix: 'npcg-window-',
@@ -27,6 +27,9 @@ const NPCG_DEFAULT_SETTINGS = Object.freeze({
     temperature: 0.2,
     maxTokens: 2400,
     theme: 'violet',
+    lastLorebookMode: 'chat',
+    lastLorebookName: '',
+    lastLorebookBind: false,
 });
 
 console.log(`[${NPCG.name}] v${NPCG.version} 已加载`);
@@ -68,6 +71,11 @@ function getSettings() {
     settings.theme = ['violet', 'midnight', 'amber', 'glass'].includes(settings.theme)
         ? settings.theme
         : NPCG_DEFAULT_SETTINGS.theme;
+    settings.lastLorebookMode = ['chat', 'existing', 'new'].includes(settings.lastLorebookMode)
+        ? settings.lastLorebookMode
+        : NPCG_DEFAULT_SETTINGS.lastLorebookMode;
+    settings.lastLorebookName = String(settings.lastLorebookName ?? '').trim();
+    settings.lastLorebookBind = Boolean(settings.lastLorebookBind);
 
     return settings;
 }
@@ -558,7 +566,7 @@ function openMainMenu() {
 
     const manageCard = createMenuCard(
         '管理已生成 NPC',
-        '搜索、编辑、从剧情更新、启用、停用或删除当前聊天里的角色。',
+        '自主选择一个世界书，搜索、编辑、从剧情更新、启用、停用或删除其中的角色。',
         async () => {
             ui.close();
             await openNpcManager();
@@ -1703,6 +1711,7 @@ function openNpcEditor(npc, options = {}) {
     const entry = options.entry ?? null;
     const lorebook = options.lorebook ?? null;
     const returnToManager = Boolean(options.returnToManager);
+    const managerSelection = options.managerSelection ?? (lorebook ? { mode: 'existing', name: lorebook.name } : null);
     const title = mode === 'update' ? `更新 NPC：${npc.name}` : '创建 NPC 世界书条目';
 
     const ui = createModal({
@@ -1719,20 +1728,23 @@ function openNpcEditor(npc, options = {}) {
     ui.body.prepend(
         $('<div>', {
             class: 'npcg-note',
-            text: '保存前可以手动修改。世界书条目只会在关键词出现时触发。',
+            text: mode === 'update'
+                ? `保存后将更新世界书“${lorebook?.name ?? '当前条目'}”中的原条目。`
+                : '保存前可以手动修改。点击保存后可自主选择写入当前聊天世界书、任意已有世界书，或新建一个世界书。',
         }),
     );
 
     const cancelButton = makeButton('取消');
-    const saveButton = makeButton(mode === 'update' ? '确认更新世界书' : '写入当前聊天世界书');
+    const saveButton = makeButton(mode === 'update' ? '确认更新世界书' : '选择世界书并保存');
     ui.footer.append(cancelButton, saveButton);
 
     cancelButton.on('click', async () => {
         ui.close();
         if (returnToManager) {
-            await openNpcManager();
+            await openNpcManager(managerSelection);
         }
     });
+
     saveButton.on('click', async () => {
         const editedNpc = {
             name: String(nameInput.val() ?? '').trim(),
@@ -1751,30 +1763,43 @@ function openNpcEditor(npc, options = {}) {
             return;
         }
 
-        await withBusyButton(saveButton, '正在保存……', async () => {
-            if (mode === 'update' && entry && lorebook) {
+        if (mode === 'update' && entry && lorebook) {
+            await withBusyButton(saveButton, '正在保存……', async () => {
                 applyNpcToEntry(entry, editedNpc);
                 await saveLorebook(lorebook);
                 toastr.success(`已更新角色：${editedNpc.name}`);
                 ui.close();
                 if (returnToManager) {
-                    await openNpcManager();
+                    await openNpcManager(managerSelection);
                 }
-                return;
-            }
+            });
+            return;
+        }
 
-            const currentLorebook = await getChatLorebook({ create: true });
-            const existing = findExistingNpcEntry(currentLorebook.data, editedNpc.name);
+        const selection = await chooseLorebook({
+            title: `选择“${editedNpc.name}”要写入的世界书`,
+            confirmText: '使用这个世界书',
+            allowCreate: true,
+            allowChat: true,
+        });
+
+        if (!selection) {
+            return;
+        }
+
+        await withBusyButton(saveButton, '正在保存……', async () => {
+            const targetLorebook = await resolveLorebookSelection(selection, { create: true });
+            const existing = findExistingNpcEntry(targetLorebook.data, editedNpc.name);
 
             if (!existing) {
-                createNpcEntry(currentLorebook.data, editedNpc);
-                await saveLorebook(currentLorebook);
-                toastr.success(`已创建角色：${editedNpc.name}`);
+                createNpcEntry(targetLorebook.data, editedNpc);
+                await saveLorebook(targetLorebook);
+                toastr.success(`已创建角色：${editedNpc.name} → ${targetLorebook.name}`);
                 ui.close();
                 return;
             }
 
-            const action = await chooseConflictAction(editedNpc.name);
+            const action = await chooseConflictAction(editedNpc.name, targetLorebook.name);
             if (action === 'cancel') {
                 return;
             }
@@ -1782,15 +1807,15 @@ function openNpcEditor(npc, options = {}) {
             if (action === 'replace') {
                 applyNpcToEntry(existing, editedNpc);
             } else if (action === 'copy') {
-                createNpcEntry(currentLorebook.data, editedNpc, true);
+                createNpcEntry(targetLorebook.data, editedNpc, true);
             } else if (action === 'merge') {
                 toastr.info('正在调用 AI 合并新旧资料……');
                 const merged = await mergeNpcData(existing, editedNpc);
                 applyNpcToEntry(existing, merged);
             }
 
-            await saveLorebook(currentLorebook);
-            toastr.success(`已保存角色：${editedNpc.name}`);
+            await saveLorebook(targetLorebook);
+            toastr.success(`已保存角色：${editedNpc.name} → ${targetLorebook.name}`);
             ui.close();
         });
     });
@@ -1820,7 +1845,7 @@ function createTextareaGroup(container, labelText, value = '', minHeight = 115) 
     return input;
 }
 
-function chooseConflictAction(name) {
+function chooseConflictAction(name, lorebookName = '目标世界书') {
     return new Promise(resolve => {
         const ui = createModal({
             id: `${NPCG.windowPrefix}conflict`,
@@ -1830,7 +1855,7 @@ function chooseConflictAction(name) {
         ui.body.append(
             $('<div>', {
                 class: 'npcg-note',
-                text: `当前世界书已经存在“${name}”。请选择处理方式。`,
+                text: `世界书“${lorebookName}”已经存在“${name}”。请选择处理方式。`,
             }),
         );
 
@@ -1852,16 +1877,36 @@ function chooseConflictAction(name) {
     });
 }
 
-async function openScanResults(npcs) {
-    const lorebook = await getChatLorebook({ create: false });
+async function openScanResults(npcs, initialSelection = null) {
+    const selection = initialSelection ?? await chooseLorebook({
+        title: '选择批量扫描结果要写入的世界书',
+        confirmText: '继续查看扫描结果',
+        allowCreate: true,
+        allowChat: true,
+    });
+
+    if (!selection) {
+        return;
+    }
+
+    const previewLorebook = await resolveLorebookSelection(selection, { create: false, applyBinding: false });
+    const previewData = previewLorebook?.data ?? { entries: {} };
+    const targetLabel = describeLorebookSelection(selection);
+
     const ui = createModal({
         id: `${NPCG.windowPrefix}scan-results`,
         title: `扫描结果：发现 ${npcs.length} 个 NPC`,
         wide: true,
     });
 
+    const targetBar = createLorebookTargetBar(targetLabel, async () => {
+        ui.close();
+        await openScanResults(npcs);
+    });
+    ui.body.append(targetBar);
+
     const strategyGroup = $('<div>', { class: 'npcg-form-group' });
-    strategyGroup.append($('<label>', { text: '遇到世界书中已存在的同名角色时' }));
+    strategyGroup.append($('<label>', { text: '遇到目标世界书中已存在的同名角色时' }));
     const strategySelect = $('<select>', { class: 'npcg-select text_pole' });
     strategySelect.append(
         $('<option>', { value: 'skip', text: '跳过，不修改已有角色' }),
@@ -1876,12 +1921,12 @@ async function openScanResults(npcs) {
     ui.body.append(cards);
 
     npcs.forEach((npc, index) => {
-        const existing = lorebook ? findExistingNpcEntry(lorebook.data, npc.name) : null;
+        const existing = findExistingNpcEntry(previewData, npc.name);
         cards.append(createScanResultCard(npc, index, Boolean(existing)));
     });
 
     const cancelButton = makeButton('取消');
-    const saveButton = makeButton('批量写入世界书');
+    const saveButton = makeButton('批量写入所选世界书');
     ui.footer.append(cancelButton, saveButton);
     cancelButton.on('click', ui.close);
 
@@ -1913,17 +1958,17 @@ async function openScanResults(npcs) {
         }
 
         await withBusyButton(saveButton, '正在批量保存……', async () => {
-            const currentLorebook = await getChatLorebook({ create: true });
+            const targetLorebook = await resolveLorebookSelection(selection, { create: true });
             const strategy = String(strategySelect.val());
             let created = 0;
             let updated = 0;
             let skipped = 0;
 
             for (const npc of selectedNpcs) {
-                const existing = findExistingNpcEntry(currentLorebook.data, npc.name);
+                const existing = findExistingNpcEntry(targetLorebook.data, npc.name);
 
                 if (!existing) {
-                    createNpcEntry(currentLorebook.data, npc);
+                    createNpcEntry(targetLorebook.data, npc);
                     created += 1;
                     continue;
                 }
@@ -1934,7 +1979,7 @@ async function openScanResults(npcs) {
                     applyNpcToEntry(existing, npc);
                     updated += 1;
                 } else if (strategy === 'copy') {
-                    createNpcEntry(currentLorebook.data, npc, true);
+                    createNpcEntry(targetLorebook.data, npc, true);
                     created += 1;
                 } else if (strategy === 'merge') {
                     const merged = await mergeNpcData(existing, npc);
@@ -1943,8 +1988,8 @@ async function openScanResults(npcs) {
                 }
             }
 
-            await saveLorebook(currentLorebook);
-            toastr.success(`批量完成：新建 ${created}，更新 ${updated}，跳过 ${skipped}`);
+            await saveLorebook(targetLorebook);
+            toastr.success(`已写入“${targetLorebook.name}”：新建 ${created}，更新 ${updated}，跳过 ${skipped}`);
             ui.close();
         });
     });
@@ -2012,9 +2057,20 @@ function createInlineTextarea(container, labelText, value, className) {
     return input;
 }
 
-async function openNpcManager() {
+async function openNpcManager(initialSelection = null) {
     try {
-        const lorebook = await getChatLorebook({ create: false });
+        const selection = initialSelection ?? await chooseLorebook({
+            title: '选择要管理的世界书',
+            confirmText: '打开 NPC 管理',
+            allowCreate: false,
+            allowChat: true,
+        });
+
+        if (!selection) {
+            return;
+        }
+
+        const lorebook = await resolveLorebookSelection(selection, { create: false });
 
         if (!lorebook) {
             const ui = createModal({
@@ -2022,9 +2078,13 @@ async function openNpcManager() {
                 title: '管理已生成 NPC',
             });
             ui.body.append(
+                createLorebookTargetBar(describeLorebookSelection(selection), async () => {
+                    ui.close();
+                    await openNpcManager();
+                }),
                 $('<div>', {
                     class: 'npcg-empty',
-                    text: '当前聊天还没有绑定世界书。请先生成一个 NPC。',
+                    text: '这个位置还没有可读取的世界书。请选择其他世界书，或先生成一个 NPC。',
                 }),
             );
             return;
@@ -2038,9 +2098,9 @@ async function openNpcManager() {
         });
 
         ui.body.append(
-            $('<div>', {
-                class: 'npcg-note',
-                text: `当前聊天世界书：${lorebook.name}`,
+            createLorebookTargetBar(lorebook.name, async () => {
+                ui.close();
+                await openNpcManager();
             }),
         );
 
@@ -2072,7 +2132,7 @@ async function openNpcManager() {
                 return;
             }
 
-            filtered.forEach(entry => list.append(createManagerCard(lorebook, entry, ui)));
+            filtered.forEach(entry => list.append(createManagerCard(lorebook, entry, ui, selection)));
         };
 
         search.on('input', () => render(search.val()));
@@ -2082,7 +2142,7 @@ async function openNpcManager() {
     }
 }
 
-function createManagerCard(lorebook, entry, managerUi) {
+function createManagerCard(lorebook, entry, managerUi, managerSelection) {
     const card = $('<div>', { class: 'npcg-list-card' });
     const top = $('<div>', { class: 'npcg-list-card-top' });
     const titleBox = $('<div>');
@@ -2114,14 +2174,14 @@ function createManagerCard(lorebook, entry, managerUi) {
 
     editButton.on('click', () => {
         managerUi.close();
-        openRawEntryEditor(lorebook, entry);
+        openRawEntryEditor(lorebook, entry, managerSelection);
     });
 
     updateButton.on('click', async () => {
         managerUi.close();
         const source = await chooseMessageSource(`选择更新“${getEntryDisplayName(entry)}”的剧情来源`);
         if (!source) {
-            await openNpcManager();
+            await openNpcManager(managerSelection);
             return;
         }
 
@@ -2129,11 +2189,11 @@ function createManagerCard(lorebook, entry, managerUi) {
         try {
             const npc = await updateNpcFromSource(entry, source.text);
             progress.close();
-            openNpcEditor(npc, { mode: 'update', entry, lorebook, returnToManager: true });
+            openNpcEditor(npc, { mode: 'update', entry, lorebook, returnToManager: true, managerSelection });
         } catch (error) {
             progress.close();
             handleError(error, '更新 NPC 失败');
-            await openNpcManager();
+            await openNpcManager(managerSelection);
         }
     });
 
@@ -2143,7 +2203,7 @@ function createManagerCard(lorebook, entry, managerUi) {
             await saveLorebook(lorebook);
             toastr.success(entry.disable ? '已停用该 NPC 条目' : '已启用该 NPC 条目');
             managerUi.close();
-            await openNpcManager();
+            await openNpcManager(managerSelection);
         });
     });
 
@@ -2161,14 +2221,14 @@ function createManagerCard(lorebook, entry, managerUi) {
         await saveLorebook(lorebook);
         toastr.success('NPC 条目已删除');
         managerUi.close();
-        await openNpcManager();
+        await openNpcManager(managerSelection);
     });
 
     card.append(top, content, actions);
     return card;
 }
 
-function openRawEntryEditor(lorebook, entry) {
+function openRawEntryEditor(lorebook, entry, managerSelection) {
     const ui = createModal({
         id: `${NPCG.windowPrefix}raw-editor`,
         title: `编辑 NPC：${getEntryDisplayName(entry)}`,
@@ -2193,7 +2253,7 @@ function openRawEntryEditor(lorebook, entry) {
     ui.footer.append(cancelButton, saveButton);
     cancelButton.on('click', async () => {
         ui.close();
-        await openNpcManager();
+        await openNpcManager(managerSelection);
     });
 
     saveButton.on('click', async () => {
@@ -2219,7 +2279,7 @@ function openRawEntryEditor(lorebook, entry) {
             await saveLorebook(lorebook);
             toastr.success('世界书条目已保存');
             ui.close();
-            await openNpcManager();
+            await openNpcManager(managerSelection);
         });
     });
 }
@@ -2245,6 +2305,339 @@ function confirmDialog(title, message) {
     });
 }
 
+function createLorebookTargetBar(name, onChange) {
+    const bar = $('<div>', { class: 'npcg-lorebook-target' });
+    const text = $('<div>', { class: 'npcg-lorebook-target-text' });
+    text.append(
+        $('<span>', { class: 'npcg-kicker', text: '目标世界书' }),
+        $('<strong>', { text: name || '未选择' }),
+    );
+    const changeButton = makeButton('更换世界书', 'npcg-button-secondary');
+    changeButton.on('click', onChange);
+    bar.append(text, changeButton);
+    return bar;
+}
+
+function describeLorebookSelection(selection) {
+    if (!selection) {
+        return '未选择';
+    }
+    if (selection.mode === 'chat') {
+        return selection.name || '当前聊天世界书（保存时自动创建）';
+    }
+    if (selection.mode === 'new') {
+        return `${selection.name}（新建）`;
+    }
+    return selection.name || '未选择';
+}
+
+async function getWorldInfoNamesSafe() {
+    const context = getContext();
+
+    if (typeof context.updateWorldInfoList === 'function') {
+        try {
+            await context.updateWorldInfoList();
+        } catch (error) {
+            console.debug(`[${NPCG.name}] 刷新世界书列表失败：`, error);
+        }
+    }
+
+    let names = [];
+    if (typeof context.getWorldInfoNames === 'function') {
+        names = await Promise.resolve(context.getWorldInfoNames());
+    }
+
+    if (!Array.isArray(names)) {
+        names = [];
+    }
+
+    return [...new Set(names.map(name => String(name ?? '').trim()).filter(Boolean))]
+        .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+}
+
+function getCurrentChatLorebookName() {
+    const context = getContext();
+    return String(context.chatMetadata?.[NPCG.lorebookMetadataKey] ?? '').trim();
+}
+
+function sanitizeLorebookName(value) {
+    return String(value ?? '')
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 120);
+}
+
+async function bindLorebookToCurrentChat(name) {
+    const context = getContext();
+    const metadata = context.chatMetadata;
+
+    if (!metadata) {
+        throw new Error('无法读取当前聊天元数据');
+    }
+    if (typeof context.saveMetadata !== 'function') {
+        throw new Error('当前版本无法保存聊天世界书绑定');
+    }
+
+    metadata[NPCG.lorebookMetadataKey] = name;
+    await context.saveMetadata();
+    $('.chat_lorebook_button').addClass('world_set');
+}
+
+async function getLorebookByName(name, { create = false, bindToChat = false } = {}) {
+    const context = getContext();
+    const safeName = sanitizeLorebookName(name);
+
+    if (!safeName) {
+        throw new Error('世界书名称不能为空');
+    }
+
+    const names = await getWorldInfoNamesSafe();
+    const exists = names.includes(safeName);
+
+    if (!exists && !create) {
+        return null;
+    }
+
+    if (!exists) {
+        await context.saveWorldInfo(safeName, { entries: {} }, true);
+        if (typeof context.updateWorldInfoList === 'function') {
+            await context.updateWorldInfoList();
+        }
+    }
+
+    if (bindToChat) {
+        await bindLorebookToCurrentChat(safeName);
+    }
+
+    const data = await context.loadWorldInfo(safeName);
+    if (!data) {
+        throw new Error(`无法读取世界书：${safeName}`);
+    }
+
+    if (!data.entries || typeof data.entries !== 'object') {
+        data.entries = {};
+    }
+
+    return { context, name: safeName, data };
+}
+
+async function resolveLorebookSelection(selection, { create = false, applyBinding = true } = {}) {
+    if (!selection) {
+        return null;
+    }
+
+    if (selection.mode === 'chat') {
+        return await getChatLorebook({ create });
+    }
+
+    if (selection.mode === 'new') {
+        if (!create) {
+            return null;
+        }
+        return await getLorebookByName(selection.name, {
+            create: true,
+            bindToChat: applyBinding && Boolean(selection.bindToChat),
+        });
+    }
+
+    return await getLorebookByName(selection.name, {
+        create: false,
+        bindToChat: applyBinding && Boolean(selection.bindToChat),
+    });
+}
+
+async function chooseLorebook({
+    title = '选择世界书',
+    confirmText = '确认选择',
+    allowCreate = true,
+    allowChat = true,
+} = {}) {
+    const names = await getWorldInfoNamesSafe();
+    const currentName = getCurrentChatLorebookName();
+    const settings = getSettings();
+
+    return await new Promise(resolve => {
+        const ui = createModal({
+            id: `${NPCG.windowPrefix}lorebook-picker`,
+            title,
+            wide: true,
+            closeOnBackdrop: false,
+        });
+
+        const intro = $('<div>', {
+            class: 'npcg-note',
+            text: '你可以写入当前聊天世界书、任意已有世界书，或新建一个世界书。写入已有世界书不会自动改变当前聊天的绑定，除非你勾选“同时绑定”。',
+        });
+        ui.body.append(intro);
+
+        const modeGroup = $('<div>', { class: 'npcg-form-group' });
+        modeGroup.append($('<label>', { text: '写入位置' }));
+        const modeSelect = $('<select>', { class: 'npcg-select text_pole' });
+
+        if (allowChat) {
+            modeSelect.append($('<option>', { value: 'chat', text: currentName
+                ? `当前聊天世界书：${currentName}`
+                : '当前聊天世界书（保存时自动创建并绑定）' }));
+        }
+        modeSelect.append($('<option>', { value: 'existing', text: '选择已有世界书' }));
+        if (allowCreate) {
+            modeSelect.append($('<option>', { value: 'new', text: '新建世界书' }));
+        }
+        modeGroup.append(modeSelect);
+        ui.body.append(modeGroup);
+
+        const detailBox = $('<div>', { class: 'npcg-lorebook-picker-detail' });
+        ui.body.append(detailBox);
+
+        const cancelButton = makeButton('取消', 'npcg-button-ghost');
+        const confirmButton = makeButton(confirmText, 'npcg-button-primary');
+        ui.footer.append(cancelButton, confirmButton);
+
+        let existingSearch = null;
+        let existingSelect = null;
+        let existingBind = null;
+        let newNameInput = null;
+        let newBind = null;
+
+        const renderExistingOptions = query => {
+            if (!existingSelect) {
+                return;
+            }
+            const keyword = normalizeComparable(query);
+            const filtered = names.filter(name => !keyword || normalizeComparable(name).includes(keyword));
+            existingSelect.empty();
+            filtered.forEach(name => existingSelect.append($('<option>', { value: name, text: name })));
+
+            const preferred = settings.lastLorebookName;
+            if (filtered.includes(preferred)) {
+                existingSelect.val(preferred);
+            }
+        };
+
+        const renderMode = () => {
+            detailBox.empty();
+            existingSearch = null;
+            existingSelect = null;
+            existingBind = null;
+            newNameInput = null;
+            newBind = null;
+
+            const mode = String(modeSelect.val());
+            if (mode === 'chat') {
+                detailBox.append(
+                    $('<div>', {
+                        class: 'npcg-lorebook-choice-card',
+                        text: currentName
+                            ? `将写入当前聊天绑定的世界书“${currentName}”。`
+                            : '当前聊天还没有绑定世界书。保存时会自动创建一个专用世界书并绑定。',
+                    }),
+                );
+                return;
+            }
+
+            if (mode === 'existing') {
+                if (!names.length) {
+                    detailBox.append($('<div>', { class: 'npcg-empty', text: '没有找到已有世界书。请改为“新建世界书”或“当前聊天世界书”。' }));
+                    return;
+                }
+
+                const searchGroup = $('<div>', { class: 'npcg-form-group' });
+                searchGroup.append($('<label>', { text: '搜索世界书' }));
+                existingSearch = $('<input>', {
+                    type: 'search',
+                    class: 'npcg-input text_pole',
+                    placeholder: '输入名称筛选……',
+                });
+                searchGroup.append(existingSearch);
+
+                const selectGroup = $('<div>', { class: 'npcg-form-group' });
+                selectGroup.append($('<label>', { text: `已有世界书（${names.length}）` }));
+                existingSelect = $('<select>', { class: 'npcg-select text_pole', size: Math.min(8, Math.max(3, names.length)) });
+                selectGroup.append(existingSelect);
+
+                const bindRow = $('<label>', { class: 'npcg-row npcg-lorebook-bind-row' });
+                existingBind = $('<input>', { type: 'checkbox', checked: settings.lastLorebookBind });
+                bindRow.append(existingBind, $('<span>', { text: '同时把这个世界书绑定为当前聊天世界书' }));
+
+                detailBox.append(searchGroup, selectGroup, bindRow);
+                renderExistingOptions('');
+                existingSearch.on('input', () => renderExistingOptions(existingSearch.val()));
+                return;
+            }
+
+            const nameGroup = $('<div>', { class: 'npcg-form-group' });
+            nameGroup.append($('<label>', { text: '新世界书名称' }));
+            newNameInput = $('<input>', {
+                type: 'text',
+                class: 'npcg-input text_pole',
+                value: settings.lastLorebookMode === 'new' ? settings.lastLorebookName : '',
+                placeholder: '例如：本局 NPC、王城角色资料、奇幻世界人物库',
+            });
+            nameGroup.append(newNameInput);
+
+            const bindRow = $('<label>', { class: 'npcg-row npcg-lorebook-bind-row' });
+            newBind = $('<input>', { type: 'checkbox', checked: settings.lastLorebookBind });
+            bindRow.append(newBind, $('<span>', { text: '创建后同时绑定为当前聊天世界书' }));
+            detailBox.append(nameGroup, bindRow);
+        };
+
+        let initialMode = settings.lastLorebookMode;
+        if (!allowChat && initialMode === 'chat') {
+            initialMode = names.length ? 'existing' : (allowCreate ? 'new' : 'existing');
+        }
+        if (!allowCreate && initialMode === 'new') {
+            initialMode = currentName && allowChat ? 'chat' : 'existing';
+        }
+        if (!modeSelect.find(`option[value="${initialMode}"]`).length) {
+            initialMode = String(modeSelect.find('option').first().val() ?? 'existing');
+        }
+        modeSelect.val(initialMode);
+        modeSelect.on('change', renderMode);
+        renderMode();
+
+        cancelButton.on('click', () => {
+            ui.close();
+            resolve(null);
+        });
+
+        confirmButton.on('click', () => {
+            const mode = String(modeSelect.val());
+            let selection = null;
+
+            if (mode === 'chat') {
+                selection = { mode: 'chat', name: currentName, bindToChat: true };
+            } else if (mode === 'existing') {
+                const name = String(existingSelect?.val() ?? '').trim();
+                if (!name) {
+                    toastr.error('请选择一个已有世界书');
+                    return;
+                }
+                selection = { mode: 'existing', name, bindToChat: Boolean(existingBind?.prop('checked')) };
+            } else {
+                const name = sanitizeLorebookName(newNameInput?.val());
+                if (!name) {
+                    toastr.error('请填写新世界书名称');
+                    return;
+                }
+                if (names.includes(name)) {
+                    toastr.error('同名世界书已经存在，请选择“已有世界书”');
+                    return;
+                }
+                selection = { mode: 'new', name, bindToChat: Boolean(newBind?.prop('checked')) };
+            }
+
+            settings.lastLorebookMode = selection.mode;
+            settings.lastLorebookName = selection.name ?? '';
+            settings.lastLorebookBind = Boolean(selection.bindToChat);
+            saveSettings();
+
+            ui.close();
+            resolve(selection);
+        });
+    });
+}
+
 async function getChatLorebook({ create }) {
     const context = getContext();
     const metadata = context.chatMetadata;
@@ -2261,9 +2654,7 @@ async function getChatLorebook({ create }) {
 
     if (!name) {
         const base = createLorebookName(context.chatId ?? context.getCurrentChatId?.());
-        const existingNames = typeof context.getWorldInfoNames === 'function'
-            ? context.getWorldInfoNames()
-            : [];
+        const existingNames = await getWorldInfoNamesSafe();
         name = makeUniqueName(base, existingNames);
 
         await context.saveWorldInfo(name, { entries: {} }, true);

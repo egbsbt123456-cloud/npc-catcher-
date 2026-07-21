@@ -1155,3 +1155,88 @@ html.npcg-modal-open {
         transform: translateY(0);
     }
 }
+
+
+/* =========================================================
+ * v2.2.0-alpha1：世界书选择器
+ * ========================================================= */
+
+.npcg-lorebook-target {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding: 13px 14px;
+    border: 1px solid var(--npcg-border-strong);
+    border-radius: var(--npcg-radius-small);
+    background:
+        linear-gradient(135deg, var(--npcg-accent-soft), transparent 70%),
+        var(--npcg-card);
+}
+
+.npcg-lorebook-target-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.npcg-lorebook-target-text strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--npcg-text);
+}
+
+.npcg-lorebook-picker-detail {
+    display: grid;
+    gap: 12px;
+    margin-top: 4px;
+}
+
+.npcg-lorebook-choice-card {
+    padding: 14px;
+    border: 1px solid var(--npcg-border);
+    border-radius: var(--npcg-radius-small);
+    background: var(--npcg-card);
+    color: var(--npcg-muted);
+    line-height: 1.6;
+}
+
+.npcg-lorebook-bind-row {
+    align-items: flex-start;
+    padding: 11px 12px;
+    border: 1px solid var(--npcg-border);
+    border-radius: var(--npcg-radius-small);
+    background: var(--npcg-card);
+}
+
+.npcg-lorebook-bind-row input[type='checkbox'] {
+    margin-top: 3px;
+}
+
+.npcg-lorebook-picker-detail select[size] {
+    min-height: 132px;
+    padding: 7px;
+}
+
+.npcg-lorebook-picker-detail select[size] option {
+    padding: 8px 9px;
+    border-radius: 7px;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+    .npcg-lorebook-target {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .npcg-lorebook-target .npcg-button {
+        width: 100%;
+    }
+
+    .npcg-lorebook-picker-detail select[size] {
+        min-height: 150px;
+    }
+}
