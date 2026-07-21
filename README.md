@@ -27,7 +27,7 @@
 在 SillyTavern 中打开第三方扩展安装界面，粘贴仓库地址：
 
 ```text
-https://github.com/egbsbt123456-cloud/SillyTavern-NPC-Catcher
+https://github.com/egbsbt123456-cloud/npc-catcher-
 ```
 
 也可以下载 ZIP，解压后将 `npc-catcher` 文件夹放入 SillyTavern 的第三方扩展目录。
