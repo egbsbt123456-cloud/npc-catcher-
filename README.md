@@ -47,6 +47,6 @@ https://github.com/egbsbt123456-cloud/npc-catcher-
 
 ## 注意
 
-- 这是 alpha 测试版，建议先备份重要世界书。
+- 建议先备份重要世界书。
 - 不要同时启用 Git 仓库版和酒馆助手 JSON 加载版。
 - 自定义 API Key 由每位用户自行填写，不应上传到 GitHub。
