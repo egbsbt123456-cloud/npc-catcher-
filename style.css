@@ -1240,3 +1240,367 @@ html.npcg-modal-open {
         min-height: 150px;
     }
 }
+
+
+/* =========================================================
+ * v2.2.0-alpha3：简单 / 详细角色资料模式
+ * ========================================================= */
+
+.npcg-detail-mode-card {
+    margin-bottom: 16px;
+    padding: 14px;
+    border: 1px solid var(--npcg-border);
+    border-radius: var(--npcg-radius-small);
+    background:
+        linear-gradient(135deg, var(--npcg-accent-soft), transparent 72%),
+        rgba(0, 0, 0, 0.1);
+}
+
+.npcg-detail-mode-card > label {
+    margin-bottom: 9px;
+}
+
+.npcg-detail-mode-switch {
+    margin-bottom: 10px;
+}
+
+.npcg-detail-mode-hint {
+    display: grid;
+    gap: 4px;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--npcg-border);
+    border-radius: 9px;
+    background: var(--npcg-card);
+    color: var(--npcg-muted);
+    line-height: 1.45;
+}
+
+.npcg-detail-mode-hint strong {
+    color: var(--npcg-accent);
+    font-size: 0.88rem;
+}
+
+.npcg-detail-mode-hint span {
+    font-size: 0.84rem;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+    .npcg-detail-mode-card {
+        padding: 12px;
+    }
+
+    .npcg-detail-mode-hint {
+        min-height: 0;
+    }
+}
+
+
+
+/* =========================================================
+ * v2.2.1-alpha1：批量删除与手机端体验优化
+ * ========================================================= */
+
+.npcg-manager-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 12px;
+    padding: 13px 14px;
+    border: 1px solid var(--npcg-border);
+    border-radius: var(--npcg-radius-small);
+    background: rgba(0, 0, 0, 0.1);
+}
+
+.npcg-manager-summary {
+    min-width: 0;
+    display: grid;
+    gap: 4px;
+}
+
+.npcg-manager-summary strong {
+    color: var(--npcg-text);
+}
+
+.npcg-manager-summary span {
+    color: var(--npcg-muted);
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+.npcg-delete-all-button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.npcg-button:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+    transform: none !important;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+    /* 更轻、更小的手机悬浮球，仍保留 48px 以上触控面积。 */
+    #npcg-main-button {
+        width: 52px !important;
+        min-width: 52px !important;
+        height: 52px !important;
+        min-height: 52px !important;
+        opacity: 0.9;
+        border-width: 1px;
+        box-shadow:
+            0 6px 18px rgba(0, 0, 0, 0.45),
+            0 0 14px var(--npcg-accent-glow),
+            inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+    }
+
+    #npcg-main-button::after {
+        content: '';
+        position: absolute;
+        inset: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 50%;
+        pointer-events: none;
+    }
+
+    #npcg-main-button:active,
+    #npcg-main-button.npcg-dragging {
+        opacity: 1;
+    }
+
+    #npcg-main-button .npcg-main-button-icon {
+        font-size: 0.68rem !important;
+    }
+
+    /* 手机主菜单改成紧凑的 2×2 功能面板。 */
+    .npcg-main-modal .npcg-body {
+        padding: 10px !important;
+    }
+
+    .npcg-main-modal .npcg-hero {
+        grid-template-columns: auto minmax(0, 1fr) !important;
+        align-items: center;
+        gap: 9px;
+        padding: 10px;
+    }
+
+    .npcg-main-modal .npcg-hero-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        font-size: 19px;
+    }
+
+    .npcg-main-modal .npcg-kicker {
+        font-size: 0.64rem;
+    }
+
+    .npcg-main-modal .npcg-hero-text h3 {
+        margin-top: 2px;
+        font-size: 0.96rem;
+        line-height: 1.35;
+    }
+
+    .npcg-main-modal .npcg-hero-text p {
+        display: none;
+    }
+
+    .npcg-main-modal .npcg-status-bar {
+        padding: 9px 10px;
+        font-size: 0.8rem;
+    }
+
+    .npcg-main-modal .npcg-status-bar strong {
+        width: auto;
+        margin-left: auto;
+    }
+
+    .npcg-main-modal .npcg-main-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px;
+    }
+
+    .npcg-main-modal .npcg-menu-card {
+        min-height: 112px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 7px;
+        padding: 11px;
+    }
+
+    .npcg-main-modal .npcg-menu-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        font-size: 18px;
+    }
+
+    .npcg-main-modal .npcg-menu-content h3 {
+        margin: 0;
+        font-size: 0.92rem;
+        line-height: 1.3;
+    }
+
+    .npcg-main-modal .npcg-menu-eyebrow {
+        font-size: 0.61rem;
+        line-height: 1.2;
+    }
+
+    .npcg-main-modal .npcg-menu-card p,
+    .npcg-main-modal .npcg-menu-arrow {
+        display: none;
+    }
+
+    /* 所有手机窗口的触控尺寸与输入体验。 */
+    .npcg-button,
+    .npcg-close-icon {
+        min-height: 44px;
+    }
+
+    .npcg-input,
+    .npcg-select,
+    .npcg-textarea {
+        min-height: 44px;
+        font-size: 16px !important;
+    }
+
+    .npcg-manager-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 10px;
+        padding: 11px;
+    }
+
+    .npcg-delete-all-button {
+        width: 100%;
+    }
+
+    .npcg-list-card {
+        padding: 12px;
+    }
+
+    .npcg-list-card-top {
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .npcg-list-card .npcg-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .npcg-list-card .npcg-actions .npcg-button {
+        width: 100%;
+        min-width: 0;
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+
+    .npcg-search {
+        position: sticky;
+        z-index: 3;
+        top: -13px;
+        margin-bottom: 10px;
+        background: var(--npcg-bg-elevated) !important;
+        box-shadow: 0 8px 14px rgba(0, 0, 0, 0.14);
+    }
+}
+
+@media (max-width: 420px) {
+    #npcg-main-button {
+        width: 48px !important;
+        min-width: 48px !important;
+        height: 48px !important;
+        min-height: 48px !important;
+    }
+
+    #npcg-main-button .npcg-main-button-icon {
+        font-size: 0.64rem !important;
+    }
+
+    .npcg-main-modal .npcg-menu-card {
+        min-height: 104px;
+        padding: 10px;
+    }
+}
+
+@media (max-width: 350px) {
+    .npcg-main-modal .npcg-main-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    .npcg-main-modal .npcg-menu-card {
+        min-height: 76px;
+    }
+}
+
+/* =========================================================
+ * v2.2.1-alpha2：基于聊天上下文与世界书随机创造 NPC
+ * ========================================================= */
+
+.npcg-random-section-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 4px 0 11px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--npcg-border);
+}
+
+.npcg-random-section-title strong {
+    color: var(--npcg-text);
+    font-size: 0.96rem;
+}
+
+.npcg-random-section-title span,
+.npcg-random-lorebook-hint {
+    color: var(--npcg-muted);
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+
+.npcg-random-lorebook-hint {
+    margin-top: 7px;
+}
+
+.npcg-random-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.npcg-random-form-grid .npcg-form-group {
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.npcg-random-field-wide {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+    .npcg-random-form-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .npcg-random-field-wide {
+        grid-column: auto;
+    }
+
+    .npcg-random-section-title {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    /* 五个功能入口时保持双列，最后一个设置卡片自然占半行。 */
+    .npcg-main-modal .npcg-menu-card {
+        min-height: 108px;
+    }
+}
